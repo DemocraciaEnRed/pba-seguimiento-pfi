@@ -25,7 +25,7 @@ La aplicación y sus dependencias requieren **PHP >= 8.4**. No es muy diferente 
 4. **Composer** [https://getcomposer.org/](https://getcomposer.org/) for installing the project's dependencies
 5. **REDIS** [https://redis.io/](https://redis.io/), "an advanced key-value store" used in parallel with the database to queue Laravel Jobs, important for enabling email and platform notifications
 6. **SUPERVISOR** [http://supervisord.org/](http://supervisord.org/), "a process control system" that controls and monitors processes. Important for running Laravel's Queue listeners.
-7. A **SMTP** email to send mails. The configuration can be found in the `.env` file.
+7. A **SMTP** email to send mails. The configuration can be found in the `.env` file. Para usar la API de Mailgun, configure `MAIL_MAILER=mailgun`, `MAILGUN_DOMAIN`, `MAILGUN_SECRET` y, si corresponde, `MAILGUN_ENDPOINT`. Las dependencias del transporte se incluyen en Composer: ejecute `composer install --no-dev --optimize-autoloader` durante el despliegue, regenere la configuracion con `php artisan config:cache` y reinicie los workers con `php artisan queue:restart`.
 8. A **Google reCAPTCHA v2** [https://www.google.com/recaptcha](https://www.google.com/recaptcha) to prevent spam. Since we use Google reCaptcha, it is also important that you create a reCaptcha for the site and that in the environment variables enter the values for `NOCAPTCHA_SECRET` and `NOCAPTCHA_SITEKEY`. More information at [Google Recaptcha](https://www.google.com/recaptcha/)
 9. (Optional) A **Mapbox** [https://mapbox.com](https://mapbox.com) to consume map tiles.
 10. (Optional) A **Google Analytics 4** [https://analytics.google.com](https://analytics.google.com) to track the platform's usage.
