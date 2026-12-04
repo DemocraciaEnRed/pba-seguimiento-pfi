@@ -1,0 +1,64 @@
+# Production stack: Nginx, PHP-FPM and one queue worker per queue. MariaDB and Redis are external.
+#
+#   cp docker/production.env.example .env.production   # then fill in real values
+#   docker compose -f docker-compose.prod.yml build
+#   docker compose -f docker-compose.prod.yml run --rm php php artisan migrate --force
+#   docker compose -f docker-compose.prod.yml up -d
+
+name: participes
+
+x-app: &app
+  build:
+    context: .
+    target: app
+  image: ${IMAGE_REPOSITORY:-participes}-php:${IMAGE_TAG:-latest}
+  env_file:
+    - ${APP_ENV_FILE:-.env.production}
+  restart: unless-stopped
+  volumes:
+    - storage-app:/var/www/html/storage/app
+
+# Workers finish the current job before exiting; notifications may run for up to one hour.
+x-worker: &worker
+  <<: *app
+  stop_signal: SIGTERM
+  stop_grace_period: 3630s
+
+services:
+  php:
+    <<: *app
+    stop_signal: SIGQUIT
+
+  worker-mailer:
+    <<: *worker
+    command: ["php", "artisan", "queue:work", "redis", "--queue=mailer", "--tries=3", "--timeout=3600", "--sleep=3"]
+
+  worker-default:
+    <<: *worker
+    command: ["php", "artisan", "queue:work", "redis", "--queue=default", "--tries=3", "--timeout=3600", "--sleep=3"]
+
+  web:
+    build:
+      context: .
+      target: web
+    image: ${IMAGE_REPOSITORY:-participes}-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      php:
+        condition: service_started
+        # Nginx resolves the php address on start, so restart it whenever php is recreated.
+        restart: true
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      # Only the public disk is exposed; private report files stay out of Nginx.
+      - type: volume
+        source: storage-app
+        target: /var/www/storage-public
+        read_only: true
+        volume:
+          subpath: public
+          nocopy: true
+
+volumes:
+  storage-app:

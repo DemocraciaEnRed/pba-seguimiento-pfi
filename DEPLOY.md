@@ -617,6 +617,69 @@ php artisan queue:restart
 ```
 ---
 
+## Deploy con Docker Compose
+
+Alternativa al deploy LAMP de arriba. El `Dockerfile` genera dos imágenes:
+
+- `participes-php` (target `app`): PHP-FPM 8.4 con el código, `vendor` y los assets compilados. Se usa también para los workers.
+- `participes-web` (target `web`): Nginx con `public/` y los assets. Solo sirve archivos estáticos y pasa PHP a `php:9000`.
+
+`docker-compose.prod.yml` levanta `web`, `php`, `worker-mailer` y `worker-default`. **MariaDB y Redis son externos**: se configuran por variables de entorno.
+
+#### Primer deploy
+
+```bash
+cp docker/production.env.example .env.production   # completar DB, Redis, mail, APP_URL...
+docker compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml run --rm php php artisan key:generate --show   # copiar a APP_KEY
+docker compose -f docker-compose.prod.yml run --rm php php artisan migrate --force
+docker compose -f docker-compose.prod.yml up -d
+```
+
+- `.env.production` está ignorado por git y por Docker; nunca se copia a la imagen. Se puede usar otro archivo con `APP_ENV_FILE=/ruta/al/env`.
+- `APP_KEY` tiene que ser siempre la misma: si cambia, se invalidan sesiones y datos cifrados.
+- El contenedor ejecuta `php artisan optimize` al arrancar, con las variables reales. Para desactivarlo: `LARAVEL_OPTIMIZE_ON_START=false`.
+- Puerto publicado: `HTTP_PORT` (por defecto 80). Para publicar las imágenes en un registry, usar `IMAGE_REPOSITORY` e `IMAGE_TAG`.
+- Los logs van a stderr (`LOG_CHANNEL=stderr`): `docker compose -f docker-compose.prod.yml logs -f`.
+
+#### Actualizar
+
+```bash
+git pull
+docker compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml run --rm php php artisan migrate --force
+docker compose -f docker-compose.prod.yml up -d
+```
+
+No hace falta `queue:restart`: `up -d` recrea los workers con el código nuevo. Docker les manda SIGTERM y cada worker termina el job en curso antes de salir. Como las notificaciones tienen `timeout` de una hora, la espera máxima es `stop_grace_period: 3630s`; normalmente es de segundos.
+
+#### Colas y timeouts
+
+- `worker-mailer` procesa la cola `mailer` y `worker-default` la cola `default`, con `--tries=3 --timeout=3600`. Los `$tries`/`$timeout` de cada notificación tienen prioridad.
+- `REDIS_QUEUE_RETRY_AFTER` (por defecto 3660) tiene que ser mayor que el timeout más largo. Si no, Redis libera un job que todavía se está ejecutando y se puede mandar un mail dos veces.
+- Al migrar desde Supervisor o desde `QUEUE_CONNECTION=sync`: frenar la carga de datos, dejar que los workers viejos vacíen las colas, detenerlos y recién ahí levantar los workers de Docker. Así no conviven dos workers con código distinto sobre la misma cola. Si se sigue usando Supervisor, conviene agregar `--timeout=3600` a los comandos y `stopwaitsecs=3630` a los programas.
+
+#### Archivos y backups
+
+- `storage/app` vive en el volumen `participes_storage-app`. Nginx monta solo la subcarpeta `public` (en solo lectura) para `/storage/...`; los adjuntos privados de reportes nunca quedan expuestos.
+- El volumen es local al servidor. Incluirlo en los backups junto con la base, por ejemplo:
+
+```bash
+docker run --rm -v participes_storage-app:/data -v "$PWD":/backup alpine tar czf /backup/storage-app.tar.gz -C /data .
+```
+
+- Para varios servidores o para Kubernetes conviene pasar los discos a S3 (requiere instalar `league/flysystem-aws-s3-v3` y probarlo); todavía no está hecho.
+
+#### HTTPS y proxies
+
+El contenedor `web` escucha HTTP. Si TLS termina en un proxy o load balancer, dejar `FORCE_HTTPS=true` para que Laravel genere URLs `https`. Ver [Configuring Trusted Proxies](#configuring-trusted-proxies) si además hace falta confiar en los headers `X-Forwarded-*`.
+
+#### Kubernetes
+
+Las mismas imágenes sirven para Kubernetes: un Deployment con `web` y `php` (si van en el mismo Pod, cambiar `fastcgi_pass php:9000` por `127.0.0.1:9000` en `docker/nginx/default.conf`), un Deployment por cola de workers con `terminationGracePeriodSeconds: 3630`, las migraciones como Job y `storage/app` en un volumen compartido (o S3). Los manifiestos todavía no están en el repo.
+
+---
+
 ## Troubleshooting
 
 #### config/app.php

@@ -63,7 +63,8 @@ return [
             'driver' => 'redis',
             'connection' => 'default',
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => 90,
+            // Must exceed the longest job timeout (notifications declare 3600s) to avoid re-delivering running jobs.
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 3660),
             'block_for' => null,
         ],
 

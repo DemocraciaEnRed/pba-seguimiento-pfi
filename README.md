@@ -106,6 +106,28 @@ User: admin@admin.com
 Pass: participes
 ```
 
+## Desarrollo con Docker (opcional)
+
+El flujo local de arriba sigue funcionando igual. Docker es una alternativa que levanta todo aislado: Nginx, PHP-FPM, un worker de colas, Vite con hot reload, MariaDB 11.4 y Redis.
+
+```bash
+docker compose -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.dev.yml exec php php artisan migrate --seed
+```
+
+- App: http://localhost:8080 (cambiar con `DEV_HTTP_PORT`).
+- Vite: puerto 5173 (cambiar con `DEV_VITE_PORT`).
+- Se lee tu `.env` para valores como `APP_KEY`, pero la base, Redis, colas, cache, sesiones y mail (`MAIL_MAILER=log`) se fuerzan desde `docker-compose.dev.yml`. No toca tu base local ni envía mails reales.
+- `vendor`, `node_modules`, `bootstrap/cache` y `storage/app` viven en volúmenes del contenedor, así que no se mezclan con los del host.
+- Los mails y los logs se ven con `docker compose -f docker-compose.dev.yml logs -f worker php`.
+- Si tu UID/GID no es 1000, definí `DOCKER_UID` y `DOCKER_GID` antes de construir.
+
+> No corras a la vez `composer run dev` (o `npm run dev`) del host y este stack: los dos usan `public/hot` y, por defecto, el puerto 5173.
+
+Para borrar todo, incluidas la base y los volúmenes del stack Docker: `docker compose -f docker-compose.dev.yml down -v`.
+
+Para producción con Docker, ver [DEPLOY.md](DEPLOY.md#deploy-con-docker-compose).
+
 ## Little Consideration
 
 #### config/app.php
