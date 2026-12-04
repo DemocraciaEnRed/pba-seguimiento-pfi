@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Category;
 use App\Exports\StructureImportExampleExport;
 use App\Exports\StructureImportTemplateExport;
 use App\Imports\Structure\ImportAction;
@@ -9,6 +10,7 @@ use App\Imports\Structure\StructureImportColumns;
 use App\Imports\Structure\StructureImporter;
 use App\Imports\Structure\StructureImportPlan;
 use App\Imports\Structure\StructureImportPlanner;
+use App\Imports\Structure\StructureImportVerificationPrompt;
 use App\Services\Csv\CsvDownload;
 use App\Services\Csv\CsvReader;
 use Carbon\Carbon;
@@ -36,7 +38,10 @@ class StructureImportController extends Controller
 
     public function index(): View
     {
-        return view('admin.import.index', ['columns' => StructureImportColumns::documentation()]);
+        return view('admin.import.index', [
+            'columns' => StructureImportColumns::documentation(),
+            'verificationPrompt' => StructureImportVerificationPrompt::build(Category::orderBy('order')->orderBy('title')->get(['order', 'title'])),
+        ]);
     }
 
     public function downloadExample(CsvDownload $csvDownload): StreamedResponse

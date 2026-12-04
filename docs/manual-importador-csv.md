@@ -24,6 +24,7 @@ Los cambios se aplican **todos juntos o ninguno**: si el archivo tiene un solo e
    - **Planilla de ejemplo** (`ejemplo-importacion-estructura.csv`): metas inventadas de cada tipo de medición, marcadas con "EJEMPLO -". Sirve para ver cómo se completa cada caso.
 2. Abrila en Excel, LibreOffice o Google Sheets y completala: **una fila por meta**.
 3. Guardala como CSV (ver [sección 9](#9-cómo-guardar-el-archivo)).
+   - Opcional: desplegá **Verificar la planilla con un asistente de IA**, tocá **Copiar prompt** y pegalo en cualquier asistente de IA junto con la planilla (CSV o Excel .xlsx) para que el asistente la revise antes de subirla. El prompt incluye columnas, valores aceptados, reglas y ejes existentes; con un .xlsx el asistente revisa la hoja directamente y además señala lo que cambia al guardarla como CSV (hoja activa, fórmulas con error, formatos numéricos, fechas). No reemplaza la vista previa: el asistente no conoce los datos de la plataforma.
 4. Subila con **Validar y ver vista previa**. El archivo puede pesar hasta 5 MB.
 5. Revisá la vista previa. Si hay errores, corregilos en la planilla y volvé a subirla.
 6. Cuando no haya errores, elegí la visibilidad de las metas nuevas si el archivo crea alguna y tocá **Confirmar importación**.
@@ -290,6 +291,7 @@ sequenceDiagram
 | --- | --- |
 | `app/Services/Csv/CsvReader.php` | Lector genérico: quita el BOM, convierte Windows-1252 y UTF-16 a UTF-8, detecta el separador (`,` `;` tabulación), ubica la fila de encabezados, normaliza encabezados y revierte el escape de fórmulas de nuestras descargas. |
 | `app/Imports/Structure/StructureImportColumns.php` | Única fuente de verdad: encabezados, niveles de jerarquía, valores aceptados y alias, parseo de números y meses, y la ayuda que muestra la pantalla. |
+| `app/Imports/Structure/StructureImportVerificationPrompt.php` | Prompt para revisar la planilla con un asistente de IA. Se arma con `StructureImportColumns` y los ejes existentes; si cambia una regla del planificador, actualizá también este texto. |
 | `app/Imports/Structure/StructureImportPlanner.php` | Rellena hacia abajo, resuelve contra la base, valida con las reglas de los formularios (`GoalIndicatorConfigurator::rules()`) y calcula acciones y cambios. No guarda nada. |
 | `app/Imports/Structure/StructureImportPlan.php`, `PlannedItem.php`, `ImportAction.php` | Resultado de la planificación: árbol de ítems, errores y resumen. |
 | `app/Imports/Structure/StructureImporter.php` | Aplica el plan en una transacción, usa `GoalIndicatorConfigurator::apply()` para las metas y registra cada cambio en el canal de log `mysql`. |

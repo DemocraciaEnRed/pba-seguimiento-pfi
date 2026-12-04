@@ -41,6 +41,22 @@
     </ul>
   </div>
 
+  <div class="card mb-3">
+    <div class="card-header bg-white">
+      <button class="btn btn-link text-body is-700 p-0 text-left" type="button" data-toggle="collapse" data-target="#collapseVerificationPrompt" aria-controls="collapseVerificationPrompt" aria-expanded="false">
+        <i class="fas fa-robot fa-fw"></i>&nbsp;Verificar la planilla con un asistente de IA
+      </button>
+    </div>
+    <div id="collapseVerificationPrompt" class="collapse" v-pre>
+      <div class="card-body">
+        <p class="text-smaller">Antes de subir el archivo, podés pedirle a un asistente de inteligencia artificial (ChatGPT, Copilot, Gemini, Claude, etc.) que lo revise. Copiá este texto, pegalo en el asistente y adjuntá la planilla (CSV o Excel .xlsx). Si es un Excel, el asistente revisa directamente la hoja con los datos; después de corregirla, guardala como CSV para subirla. El asistente no reemplaza la vista previa: <b>la validación final la hace la plataforma</b>.</p>
+        <p class="text-smaller text-muted mb-2"><i class="fas fa-triangle-exclamation fa-fw"></i>No adjuntes planillas con información que no deba compartirse con servicios externos.</p>
+        <button type="button" class="btn btn-outline-primary btn-sm mb-2" data-copy-target="#verificationPrompt" data-copied-label="¡Copiado!"><i class="fas fa-copy fa-fw"></i>&nbsp;<span>Copiar prompt</span></button>
+        <textarea id="verificationPrompt" class="form-control text-smaller" rows="12" readonly>{{ $verificationPrompt }}</textarea>
+      </div>
+    </div>
+  </div>
+
   <form method="POST" action="{{ route('admin.import.upload') }}" enctype="multipart/form-data" class="my-4">
     @csrf
     <div class="form-group">

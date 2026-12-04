@@ -2,15 +2,28 @@
 
 namespace Database\Seeders;
 
+use App\Comment;
 use App\Goal;
+use App\GoalPeriod;
 use App\ImageFile;
+use App\Milestone;
+use App\Notifications\GoalAssignmentNotification;
+use App\Notifications\ReportReviewNotification;
 use App\Objective;
 use App\Organization;
 use App\PfiCategory;
 use App\Report;
 use App\Role;
+use App\Services\Indicators\Direction;
+use App\Services\Indicators\GoalIndicatorConfigurator;
+use App\Services\Indicators\MeasurementMode;
+use App\Services\Indicators\Nature;
+use App\Services\Indicators\PeriodType;
+use App\Services\Indicators\TargetSemantics;
 use App\Services\Reports\ReviewStatus;
+use App\Testimony;
 use App\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -106,10 +119,11 @@ class WorkDeskDemoSeeder extends Seeder
         ['rosa' => $rosa, 'raul' => $raul, 'paula' => $paula, 'diego' => $diego, 'ernesto' => $ernesto] = $this->people;
 
         $digitalization = $this->goal($procedures, 'Digitalizar los trámites de habilitación de obras', 'public', [$rosa], [$paula, $diego], $openDataOffice, [$municipalities]);
-        $this->published($digitalization, $paula, 'Relevamiento de los trámites del circuito de habilitación', validator: $rosa, submittedDaysAgo: 30);
+        $survey = $this->published($digitalization, $paula, 'Relevamiento de los trámites del circuito de habilitación', validator: $rosa, submittedDaysAgo: 30, attributes: ['tags' => ['trámites', 'relevamiento']]);
+        $this->published($digitalization, $diego, 'Guía para profesionales publicada en el portal', validator: $rosa, submittedDaysAgo: 18, attributes: ['tags' => ['trámites', 'guía']]);
         $this->pending($digitalization, $ernesto, 'Encuesta de satisfacción a profesionales', submittedDaysAgo: 9, attendant: $diego);
         $this->pending($digitalization, $paula, 'Primer lote de formularios digitalizados', submittedDaysAgo: 6);
-        $this->returned($digitalization, $diego, 'Prueba piloto con tres municipios', reviewer: $rosa, reason: 'Falta indicar qué municipios participaron y adjuntar el informe de la prueba.', submittedDaysAgo: 5, reviewedDaysAgo: 2);
+        $pilot = $this->returned($digitalization, $diego, 'Prueba piloto con tres municipios', reviewer: $rosa, reason: 'Falta indicar qué municipios participaron y adjuntar el informe de la prueba.', submittedDaysAgo: 5, reviewedDaysAgo: 2);
         $this->validated($digitalization, $paula, 'Mesa de ayuda para profesionales en funcionamiento', validator: $rosa, submittedDaysAgo: 4, validatedDaysAgo: 1);
 
         $training = $this->goal($procedures, 'Capacitar a equipos municipales en integridad', 'internal', [$rosa, $raul], [$paula], $municipalities);
@@ -118,18 +132,22 @@ class WorkDeskDemoSeeder extends Seeder
         $this->validated($training, $paula, 'Materiales del curso actualizados', validator: $raul, submittedDaysAgo: 6, validatedDaysAgo: 1);
         $this->pending($training, $paula, 'Segundo encuentro regional de capacitación', submittedDaysAgo: 3);
 
-        $maintenance = $this->goal($procedures, 'Mantenimiento preventivo de edificios escolares', 'public', [$rosa], [$paula], $schools);
+        // Rosa holds both roles in this goal, so the Mesa de trabajo shows a single row for her.
+        $maintenance = $this->goal($procedures, 'Mantenimiento preventivo de edificios escolares', 'public', [$rosa], [$paula, $rosa], $schools);
+        $this->published($maintenance, $paula, 'Plan anual de mantenimiento aprobado', validator: $rosa, submittedDaysAgo: 40, attributes: ['tags' => ['escuelas', 'planificación']]);
         foreach (range(1, 7) as $school) {
             $this->pending($maintenance, $paula, "Visita técnica a la Escuela N° {$school}", submittedDaysAgo: 8 - $school);
         }
 
         $contracts = $this->goal($openData, 'Publicar las contrataciones en formato abierto', 'public', [], [$diego], $openDataOffice);
+        $this->published($contracts, $diego, 'Catálogo de contrataciones 2025 disponible', validator: $this->people['admin'], submittedDaysAgo: 25, attributes: ['tags' => ['datos abiertos', 'contrataciones']]);
         $this->pending($contracts, $diego, 'Primer conjunto de datos publicado', submittedDaysAgo: 4);
         $this->goal($openData, 'Relevar el estado de las obras con inspección', 'public', [$raul], []);
         $this->goal($openData, 'Actualizar el registro de proveedores', 'public', [], []);
         $this->goal($openData, 'Auditar los convenios firmados en 2025', 'public', [], [], status: 'reached');
 
         $offices = $this->goal($citizenService, 'Ampliar la red de puntos de atención ciudadana', 'public', [$raul], [$rosa, $diego], $citizenOffice, [$municipalities]);
+        $this->published($offices, $diego, 'Inauguración del punto de atención en Ensenada', validator: $raul, submittedDaysAgo: 35, attributes: ['tags' => ['atención ciudadana', 'Ensenada']]);
         $this->returned($offices, $ernesto, 'Relevamiento de locales disponibles', reviewer: $raul, reason: 'Completá la dirección de cada local relevado.', submittedDaysAgo: 15, reviewedDaysAgo: 12);
         $this->returned($offices, $rosa, 'Horarios extendidos los sábados', reviewer: $raul, reason: 'Indicá desde qué fecha rige el nuevo horario.', submittedDaysAgo: 4, reviewedDaysAgo: 1);
         $this->pending($offices, $rosa, 'Apertura del punto de atención en Berisso', submittedDaysAgo: 2);
@@ -137,6 +155,156 @@ class WorkDeskDemoSeeder extends Seeder
         $complaints = $this->goal($citizenService, 'Reducir el tiempo de respuesta de los reclamos', 'internal', [$rosa], [$diego], $citizenOffice);
         $this->pending($complaints, $diego, 'Tablero de reclamos por municipio', submittedDaysAgo: 20);
         $this->validated($complaints, $diego, 'Protocolo de derivación de reclamos', validator: $rosa, submittedDaysAgo: 5, validatedDaysAgo: 2);
+
+        $trainingProgress = $this->seedAccumulatedGoal($openData, $openDataOffice, $municipalities);
+        $this->seedPeriodicGoal($citizenService, $citizenOffice);
+        $this->seedParticipation($survey, [$procedures, $citizenService]);
+        $this->seedNotifications($trainingProgress, $pilot);
+    }
+
+    /**
+     * Accumulated goal of 240 people with 65 already applied, so the progress form shows new units, not totals.
+     */
+    private function seedAccumulatedGoal(Objective $objective, Organization $responsibleOrganization, Organization $participant): Report
+    {
+        ['raul' => $raul, 'paula' => $paula, 'diego' => $diego] = $this->people;
+
+        $goal = $this->goal($objective, 'Capacitar a 240 personas en el uso de datos abiertos', 'public', [$raul], [$paula, $diego], $responsibleOrganization, [$participant]);
+        app(GoalIndicatorConfigurator::class)->apply($goal, [
+            'measurement_mode' => MeasurementMode::Simple->value,
+            'indicator' => 'Personas capacitadas en el uso de datos abiertos',
+            'indicator_unit' => 'personas',
+            'indicator_frequency' => 'Trimestral',
+            'indicator_goal' => 240,
+            'indicator_progress' => 0,
+        ]);
+
+        $milestones = collect(['Convocatoria abierta a municipios', 'Primera cohorte capacitada', 'Evaluación final del programa'])
+            ->map(function (string $title, int $index) use ($goal) {
+                $milestone = new Milestone();
+                $milestone->forceFill(['goal_id' => $goal->id, 'order' => $index + 1, 'title' => $title])->save();
+
+                return $milestone;
+            });
+        $milestoneDate = now()->subDays(70)->startOfDay();
+        $this->published($goal, $paula, 'Convocatoria a municipios publicada', validator: $raul, submittedDaysAgo: 70, attributes: [
+            'type' => 'milestone',
+            'milestone_achieved' => $milestones[0]->id,
+            'proposed_milestone_date' => $milestoneDate,
+        ]);
+        $milestones[0]->forceFill(['completed' => $milestoneDate])->save();
+
+        $progressReport = null;
+        foreach ([[$paula, 'Primer taller de datos abiertos', 40, 50], [$diego, 'Segundo taller con equipos municipales', 25, 20]] as [$author, $title, $people, $submittedDaysAgo]) {
+            $progressReport = $this->published($goal, $author, $title, validator: $raul, submittedDaysAgo: $submittedDaysAgo, attributes: [
+                'type' => 'progress',
+                'progress' => $people,
+                'previous_progress' => $goal->indicator_progress,
+                'tags' => ['capacitación'],
+            ]);
+            $goal->indicator_progress += $people;
+            $goal->save();
+        }
+
+        return $progressReport;
+    }
+
+    /**
+     * Quarterly goal spanning several years with reported, skipped, overdue, open and upcoming periods.
+     */
+    private function seedPeriodicGoal(Objective $objective, Organization $responsibleOrganization): void
+    {
+        ['admin' => $admin, 'raul' => $raul, 'paula' => $paula] = $this->people;
+        $today = CarbonImmutable::today();
+        $periodCount = 10;
+
+        $goal = $this->goal($objective, 'Atender consultas en los puntos de atención ciudadana', 'public', [$raul], [$paula], $responsibleOrganization);
+        app(GoalIndicatorConfigurator::class)->apply($goal, [
+            'measurement_mode' => MeasurementMode::Periodic->value,
+            'indicator' => 'Consultas atendidas por trimestre',
+            'indicator_unit' => 'consultas',
+            'indicator_formula' => 'Suma de las consultas atendidas en todos los puntos de atención durante el trimestre.',
+            'indicator_direction' => Direction::HigherIsBetter->value,
+            'indicator_nature' => Nature::Extensive->value,
+            'target_semantics' => TargetSemantics::Incremental->value,
+            'period_type' => PeriodType::Quarterly->value,
+            'period_start' => $today->subYear()->startOfYear()->format('Y-m'),
+            'period_count' => $periodCount,
+            'period_targets' => array_fill(1, $periodCount, 500),
+        ]);
+
+        $endedPeriods = $goal->periods()->orderBy('number')->get()->filter(fn (GoalPeriod $period): bool => $period->ends_on->lt($today))->values();
+        $measurements = [520, 470, 610, 455, 530, 580, 495];
+
+        // The last ended period stays without a report so it shows as overdue; the second one is skipped.
+        foreach ($endedPeriods->slice(0, -1) as $index => $period) {
+            if ($period->number === 2) {
+                $period->forceFill([
+                    'skipped_at' => $period->ends_on->addDays(15),
+                    'skipped_by' => $admin->id,
+                    'skip_reason' => 'Los puntos de atención estuvieron cerrados por obras durante el trimestre.',
+                ])->save();
+
+                continue;
+            }
+
+            $submittedDaysAgo = (int) $period->ends_on->addDays(10)->diffInDays($today);
+            $this->published($goal, $paula, "Consultas atendidas en el {$period->label()}", validator: $raul, submittedDaysAgo: $submittedDaysAgo, attributes: [
+                'type' => 'progress',
+                'goal_period_id' => $period->id,
+                'measured_value' => $measurements[$index % count($measurements)],
+                'tags' => ['atención ciudadana'],
+            ]);
+        }
+    }
+
+    /**
+     * Subscriptions, comments, a reply and likes from people without a team role.
+     *
+     * @param  list<Objective>  $subscribedObjectives
+     */
+    private function seedParticipation(Report $report, array $subscribedObjectives): void
+    {
+        ['rosa' => $rosa, 'paula' => $paula, 'sofia' => $sofia, 'carlos' => $carlos] = $this->people;
+
+        $carlos->subscriptions()->attach(array_map(fn (Objective $objective): int => $objective->id, $subscribedObjectives));
+
+        $question = $this->comment($report, $carlos, '¿Está previsto sumar más municipios al relevamiento del circuito de habilitación?', edited: true);
+        $this->comment($report, $rosa, 'Sí, la segunda etapa incorpora cinco municipios más durante el próximo trimestre.', parent: $question);
+        $this->comment($report, $sofia, 'Muy útil contar con el detalle de cada trámite relevado.');
+
+        foreach ([$carlos, $sofia, $paula] as $person) {
+            $testimony = new Testimony();
+            $testimony->forceFill(['report_id' => $report->id, 'user_id' => $person->id, 'value' => true])->save();
+        }
+    }
+
+    private function comment(Report $report, User $author, string $content, ?Comment $parent = null, bool $edited = false): Comment
+    {
+        $comment = new Comment();
+        $comment->forceFill([
+            'content' => $content,
+            'user_id' => $author->id,
+            'parent_id' => $parent?->id,
+            'edited' => $edited,
+        ]);
+        $comment->commentable()->associate($report);
+        $comment->save();
+
+        return $comment;
+    }
+
+    /**
+     * Diego gets an assignment notice and a return notice pending, and a publication notice already read.
+     */
+    private function seedNotifications(Report $published, Report $returned): void
+    {
+        ['admin' => $admin, 'rosa' => $rosa, 'diego' => $diego] = $this->people;
+
+        $diego->notifyNow(new ReportReviewNotification($published, 'published', $admin), ['database']);
+        $diego->unreadNotifications()->update(['read_at' => now()]);
+        $diego->notifyNow(new GoalAssignmentNotification($published->goal, ['reporter'], 'assigned', $admin), ['database']);
+        $diego->notifyNow(new ReportReviewNotification($returned, 'returned', $rosa), ['database']);
     }
 
     /**
@@ -254,9 +422,12 @@ class WorkDeskDemoSeeder extends Seeder
         ]);
     }
 
-    private function published(Goal $goal, User $author, string $title, User $validator, int $submittedDaysAgo): Report
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function published(Goal $goal, User $author, string $title, User $validator, int $submittedDaysAgo, array $attributes = []): Report
     {
-        return $this->report($goal, $author, $title, ReviewStatus::Approved, $submittedDaysAgo, [
+        return $this->report($goal, $author, $title, ReviewStatus::Approved, $submittedDaysAgo, $attributes + [
             'validated_by' => $validator->id,
             'validated_at' => now()->subDays($submittedDaysAgo - 2),
             'reviewed_by' => $this->people['admin']->id,

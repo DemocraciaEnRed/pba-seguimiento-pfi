@@ -76,6 +76,21 @@ class StructureImportTest extends TestCase
             ->assertSee('Sin indicador numérico · Valor acumulado · Por períodos');
     }
 
+    public function test_the_import_screen_offers_a_verification_prompt_with_the_existing_axes_and_columns(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('admin.import'))
+            ->assertOk()
+            ->assertSee('Verificar la planilla con un asistente de IA')
+            ->assertSee('podés pedirle a un asistente de inteligencia artificial')
+            ->assertSee('Copiar prompt')
+            ->assertSee('- 1 · Transparencia')
+            ->assertSee('- '.Column::PERIOD_COUNT.' | Obligatoria: Por períodos')
+            ->assertSee('«Por períodos»: Indicador, Unidad, Dirección')
+            ->assertSee('## Si el archivo es un Excel (.xlsx)')
+            ->assertSee('Excel guarda en CSV solo la hoja activa');
+    }
+
     public function test_only_admins_can_import(): void
     {
         $this->actingAs($this->createUser('manager@example.com'))

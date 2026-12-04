@@ -7,6 +7,7 @@
 import '../sass/app.scss';
 import './bootstrap';
 import './indicator-periods-filter';
+import './copy-to-clipboard';
 import Vue from 'vue';
 import http from './axios'
 import globals from './globals'
